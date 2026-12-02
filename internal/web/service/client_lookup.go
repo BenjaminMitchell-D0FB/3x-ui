@@ -180,6 +180,21 @@ func (s *ClientService) TunnelAllowedIPsByInbound(inboundSvc *InboundService, em
 	return result, nil
 }
 
+func (s *ClientService) SubscriptionIDs(emails []string) (map[string]string, error) {
+	db := database.GetDB()
+	ids := make(map[string]string, len(emails))
+	for _, batch := range chunkStrings(emails, sqlInChunk) {
+		var rows []model.ClientRecord
+		if err := db.Select("email", "sub_id").Where("email IN ?", batch).Find(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			ids[row.Email] = row.SubID
+		}
+	}
+	return ids, nil
+}
+
 func (s *ClientService) List() ([]ClientWithAttachments, error) {
 	db := database.GetDB()
 	var rows []model.ClientRecord

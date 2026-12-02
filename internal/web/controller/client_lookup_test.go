@@ -21,6 +21,53 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
+func TestClientSubscriptionIDsReturnsFreshIDsForSelectedEmails(t *testing.T) {
+	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
+	db := database.GetDB()
+	alice := model.ClientRecord{Email: "alice@example.test", SubID: "old", UUID: "alice-uuid"}
+	for _, row := range []model.ClientRecord{
+		alice,
+		{Email: "bob@example.test", SubID: "bob-id"},
+		{Email: "unselected@example.test", SubID: "unselected-id"},
+	} {
+		if err := db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	router := gin.New()
+	NewClientController(router.Group("/panel/api/clients"))
+
+	lookup := func() map[string]string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/panel/api/clients/subscriptionIds",
+			strings.NewReader(`{"emails":["alice@example.test","bob@example.test","missing@example.test"]}`))
+		req.Header.Set("Content-Type", "application/json")
+		router.ServeHTTP(w, req)
+		var res struct {
+			Success bool              `json:"success"`
+			Obj     map[string]string `json:"obj"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || !res.Success ||
+			w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("lookup status %d, body %s, error %v", w.Code, w.Body.String(), err)
+		}
+		return res.Obj
+	}
+	if got := lookup(); !reflect.DeepEqual(got, map[string]string{alice.Email: "old", "bob@example.test": "bob-id"}) {
+		t.Fatalf("initial IDs = %v", got)
+	}
+	if err := db.Model(&model.ClientRecord{}).Where("email = ?", alice.Email).Update("sub_id", "new").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Where("email = ?", "bob@example.test").Delete(&model.ClientRecord{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if got := lookup(); !reflect.DeepEqual(got, map[string]string{alice.Email: "new"}) {
+		t.Fatalf("refreshed IDs = %v", got)
+	}
+}
+
 func TestClientGetBySubIDHTTP(t *testing.T) {
 	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
 	db := database.GetDB()

@@ -10338,6 +10338,70 @@
         }
       }
     },
+    "/panel/api/clients/subscriptionIds": {
+      "post": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Look up current subscription IDs by exact client email. The response maps each matching email to its subscription ID and omits missing clients.",
+        "operationId": "post_panel_api_clients_subscriptionIds",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "emails": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Client emails to look up."
+                  }
+                },
+                "required": [
+                  "emails"
+                ]
+              },
+              "example": {
+                "emails": [
+                  "alice@example.com",
+                  "bob@example.com"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "alice@example.com": "alice-sub"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/clients/list/paged": {
       "get": {
         "tags": [

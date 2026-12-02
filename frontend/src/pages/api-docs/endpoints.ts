@@ -1114,6 +1114,22 @@ export const sections: readonly Section[] = [
         responseSchema: 'AttachCandidatePage',
       },
       {
+        method: 'POST',
+        path: '/panel/api/clients/subscriptionIds',
+        summary:
+          'Look up current subscription IDs by exact client email. The response maps each matching email to its subscription ID and omits missing clients.',
+        params: [
+          {
+            name: 'emails',
+            in: 'body (json)',
+            type: 'string[]',
+            desc: 'Client emails to look up.',
+          },
+        ],
+        body: '{\n  "emails": ["alice@example.com", "bob@example.com"]\n}',
+        response: '{\n  "success": true,\n  "obj": { "alice@example.com": "alice-sub" }\n}',
+      },
+      {
         method: 'GET',
         path: '/panel/api/clients/list/paged',
         summary:
