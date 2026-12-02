@@ -567,14 +567,8 @@ export default function ClientsPage() {
   useEffect(() => {
     rowsByEmail.current = clientsByEmail;
   }, [clientsByEmail]);
-  const {
-    selectedRowKeys,
-    setSelectedRowKeys,
-    selectedClients,
-    selectPage,
-    pageAllSelected,
-    pageSomeSelected,
-  } = useClientSelection(clientsByEmail);
+  const { selectedRowKeys, setSelectedRowKeys, selectPage, pageAllSelected, pageSomeSelected } =
+    useClientSelection(clientsByEmail);
 
   const onlineSet = useMemo(() => new Set(onlines || []), [onlines]);
   const inboundsById = useMemo(() => {
@@ -2013,15 +2007,15 @@ export default function ClientsPage() {
             }}
           />
         </LazyMount>
-        <LazyMount when={subLinksOpen}>
+        {subLinksOpen && (
           <SubLinksModal
             open={subLinksOpen}
             emails={selectedRowKeys}
-            clients={selectedClients}
+            refreshFromServer
             subSettings={subSettings}
             onOpenChange={setSubLinksOpen}
           />
-        </LazyMount>
+        )}
         <LazyMount when={bulkGroupOpen}>
           <BulkAddToGroupModal
             open={bulkGroupOpen}
