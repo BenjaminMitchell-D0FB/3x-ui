@@ -9,7 +9,7 @@ function page(...clients: Array<Pick<ClientRecord, 'email' | 'subId'>>) {
 }
 
 // #7357: a client ticked on page 1 vanished from Subscription Links opened on page 2.
-it('keeps records of clients selected on an earlier page', () => {
+it('keeps the selected emails when the visible page changes', () => {
   const { result, rerender } = renderHook(({ rows }) => useClientSelection(rows), {
     initialProps: { rows: page({ email: 'alice', subId: 'sub-a' }) },
   });
@@ -19,21 +19,6 @@ it('keeps records of clients selected on an earlier page', () => {
   act(() => result.current.setSelectedRowKeys((prev) => [...prev, 'bob']));
 
   expect(result.current.selectedRowKeys).toEqual(['alice', 'bob']);
-  expect(result.current.selectedClients.map((c) => [c.email, c.subId])).toEqual([
-    ['alice', 'sub-a'],
-    ['bob', 'sub-b'],
-  ]);
-});
-
-it('prefers the current page record over the one remembered at selection', () => {
-  const { result, rerender } = renderHook(({ rows }) => useClientSelection(rows), {
-    initialProps: { rows: page({ email: 'alice', subId: 'old' }) },
-  });
-
-  act(() => result.current.setSelectedRowKeys(['alice']));
-  rerender({ rows: page({ email: 'alice', subId: 'new' }) });
-
-  expect(result.current.selectedClients.map((c) => c.subId)).toEqual(['new']);
 });
 
 // While the list loads, useClients hands back a fresh empty array every render.
@@ -41,18 +26,6 @@ it('settles when the page rows are rebuilt on every render', () => {
   const { result, rerender } = renderHook(() => useClientSelection(new Map()));
   rerender();
   expect(result.current.selectedRowKeys).toEqual([]);
-});
-
-it('exports the edited record after the operator leaves the page it was edited on', () => {
-  const { result, rerender } = renderHook(({ rows }) => useClientSelection(rows), {
-    initialProps: { rows: page({ email: 'alice', subId: 'old' }) },
-  });
-
-  act(() => result.current.setSelectedRowKeys(['alice']));
-  rerender({ rows: page({ email: 'alice', subId: 'regenerated' }) });
-  rerender({ rows: page({ email: 'bob', subId: 'sub-b' }) });
-
-  expect(result.current.selectedClients.map((c) => c.subId)).toEqual(['regenerated']);
 });
 
 it('selects and clears only the visible page, keeping other pages picks', () => {

@@ -1,76 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { SetStateAction } from 'react';
+import { useState } from 'react';
 
 import type { ClientRecord } from '@/hooks/useClients';
 
-// The list is paged server-side, so each selected email keeps the record it was
-// picked from; bulk actions that need row data then see other pages too (#7357).
+// Store selection independently of the server-paged list. Export resolves the
+// corresponding records on demand, since off-page records may have changed.
 export function useClientSelection(pageRows: Map<string, ClientRecord>) {
-  const [selection, setSelection] = useState<Map<string, ClientRecord | undefined>>(
-    () => new Map(),
-  );
-  const pageRowsRef = useRef(pageRows);
-  useEffect(() => {
-    pageRowsRef.current = pageRows;
-  }, [pageRows]);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
 
-  // An edit (e.g. a regenerated subId) must not leave a stale remembered record.
-  // Keyed on record identity, not pageRows, which is rebuilt every render while loading.
-  let refreshed: Map<string, ClientRecord | undefined> | null = null;
-  for (const [email, remembered] of selection) {
-    const fresh = pageRows.get(email);
-    if (fresh && fresh !== remembered) {
-      refreshed ??= new Map(selection);
-      refreshed.set(email, fresh);
-    }
-  }
-  if (refreshed) setSelection(refreshed);
-
-  const selectedRowKeys = useMemo(() => [...selection.keys()], [selection]);
-
-  const setSelectedRowKeys = useCallback((next: SetStateAction<string[]>) => {
-    setSelection((prev) => {
-      const emails = typeof next === 'function' ? next([...prev.keys()]) : next;
-      const out = new Map<string, ClientRecord | undefined>();
-      for (const email of emails) {
-        out.set(email, pageRowsRef.current.get(email) ?? prev.get(email));
-      }
-      return out;
+  function selectPage(checked: boolean) {
+    setSelectedRowKeys((prev) => {
+      if (!checked) return prev.filter((email) => !pageRows.has(email));
+      return [...new Set([...prev, ...pageRows.keys()])];
     });
-  }, []);
+  }
 
-  const selectPage = useCallback(
-    (checked: boolean) => {
-      setSelectedRowKeys((prev) => {
-        if (!checked) return prev.filter((email) => !pageRowsRef.current.has(email));
-        const next = new Set(prev);
-        for (const email of pageRowsRef.current.keys()) next.add(email);
-        return [...next];
-      });
-    },
-    [setSelectedRowKeys],
-  );
-
-  const selectedClients = useMemo(() => {
-    const out: ClientRecord[] = [];
-    for (const [email, remembered] of selection) {
-      const record = pageRows.get(email) ?? remembered;
-      if (record) out.push(record);
-    }
-    return out;
-  }, [selection, pageRows]);
-
+  const selected = new Set(selectedRowKeys);
   let selectedOnPage = 0;
-  for (const email of pageRows.keys()) if (selection.has(email)) selectedOnPage++;
+  for (const email of pageRows.keys()) if (selected.has(email)) selectedOnPage++;
   const pageAllSelected = pageRows.size > 0 && selectedOnPage === pageRows.size;
   const pageSomeSelected = selectedOnPage > 0 && !pageAllSelected;
 
-  return {
-    selectedRowKeys,
-    setSelectedRowKeys,
-    selectedClients,
-    selectPage,
-    pageAllSelected,
-    pageSomeSelected,
-  };
+  return { selectedRowKeys, setSelectedRowKeys, selectPage, pageAllSelected, pageSomeSelected };
 }
