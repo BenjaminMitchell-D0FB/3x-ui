@@ -2129,6 +2129,11 @@ func validateUpdatedInboundClients(protocol model.Protocol, clients, existing []
 }
 
 func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, bool, error) {
+	return s.UpdateInboundWithFallbackClear(inbound, false)
+}
+
+// UpdateInboundWithFallbackClear can remove managed fallbacks as part of an inbound update.
+func (s *InboundService) UpdateInboundWithFallbackClear(inbound *model.Inbound, clearFallbacks bool) (*model.Inbound, bool, error) {
 	defer InvalidateSubData()
 	legacyShareAddr := legacyMtprotoShareAddr(inbound)
 	inbound.TrafficResetDay = normalizeTrafficResetDay(inbound.TrafficResetDay)
@@ -2272,6 +2277,16 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 		}
 		if err := validateUpdatedInboundClients(inbound.Protocol, newClients, sameProtocolClients); err != nil {
 			return wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
+		}
+		if clearFallbacks {
+			if inboundCanHostFallbacks(inbound) {
+				return fmt.Errorf("inbound %d still supports fallbacks", inbound.Id)
+			}
+			deleted := tx.Where("master_id = ?", inbound.Id).Delete(&model.InboundFallback{})
+			if deleted.Error != nil {
+				return deleted.Error
+			}
+			needRestart = deleted.RowsAffected > 0
 		}
 		if err := validateVlessManagedFallbacks(tx, inbound); err != nil {
 			return err

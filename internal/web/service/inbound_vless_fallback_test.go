@@ -143,6 +143,66 @@ func testVlessManagedFallbackConflict(t *testing.T) {
 	}
 }
 
+func TestUpdateInboundClearsFallbacksOnlyOnCommit(t *testing.T) {
+	for _, transition := range []string{"security none", "VLESS decryption"} {
+		t.Run(transition, func(t *testing.T) {
+			setupConflictDB(t)
+			useTestRuntimeManager(t).SetLocalRuntimeOverride(&fakeNodeRuntime{})
+			db := database.GetDB()
+			master := model.Inbound{
+				UserId: 1, Port: 32102, Tag: "fallback-master", Protocol: model.VLESS,
+				Settings:       `{"clients":[],"decryption":"none"}`,
+				StreamSettings: `{"network":"tcp","security":"tls"}`,
+			}
+			holder := model.Inbound{
+				UserId: 1, Port: 32103, Tag: "port-holder", Protocol: model.VLESS,
+				Settings: `{"clients":[]}`, StreamSettings: `{"network":"tcp"}`,
+			}
+			if err := db.Create(&holder).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Create(&master).Error; err != nil {
+				t.Fatal(err)
+			}
+			original := model.InboundFallback{MasterId: master.Id, Dest: "8080"}
+			if err := db.Create(&original).Error; err != nil {
+				t.Fatal(err)
+			}
+			update := master
+			if transition == "security none" {
+				update.StreamSettings = `{"network":"tcp","security":"none"}`
+			} else {
+				update.Settings = `{"clients":[],"decryption":"` + fallbackTestDecryption() + `"}`
+			}
+			svc := &InboundService{}
+			conflicting := update
+			conflicting.Port = holder.Port
+			if _, _, err := svc.UpdateInboundWithFallbackClear(&conflicting, true); err == nil || !strings.Contains(err.Error(), "already used by inbound") {
+				t.Fatalf("UpdateInboundWithFallbackClear error = %v, want inbound port conflict", err)
+			}
+			fallbacks := &FallbackService{}
+			rows, err := fallbacks.GetByMaster(master.Id)
+			if err != nil || len(rows) != 1 || rows[0].Id != original.Id {
+				t.Fatalf("rejected update changed fallback rows: %+v, %v", rows, err)
+			}
+			var stored model.Inbound
+			if err := db.First(&stored, master.Id).Error; err != nil {
+				t.Fatal(err)
+			}
+			if stored.Port != master.Port || stored.StreamSettings != master.StreamSettings || stored.Settings != master.Settings {
+				t.Fatalf("rejected update changed inbound: %+v", stored)
+			}
+			if _, _, err := svc.UpdateInboundWithFallbackClear(&update, true); err != nil {
+				t.Fatalf("valid update with explicit fallback removal failed: %v", err)
+			}
+			rows, err = fallbacks.GetByMaster(master.Id)
+			if err != nil || len(rows) != 0 {
+				t.Fatalf("successful update retained fallback rows: %+v, %v", rows, err)
+			}
+		})
+	}
+}
+
 func TestVlessLegacyFallbacksAreValidatedOnEveryRuntimePath(t *testing.T) {
 	for _, managed := range []bool{false, true} {
 		for _, nonempty := range []bool{false, true} {

@@ -97,11 +97,11 @@ func writeInboundConfigFailure(c *gin.Context, fromNode bool, err error) {
 	c.JSON(http.StatusOK, gin.H{"success": false, "msg": reason.Error(), "obj": nil, "code": reason})
 }
 
-func bindInboundConfig(c *gin.Context, inbound *model.Inbound, fromNode bool) bool {
+func bindInboundConfig(c *gin.Context, request any, fromNode bool) bool {
 	if !fromNode {
-		return middleware.BindAndValidateInto(c, inbound)
+		return middleware.BindAndValidateInto(c, request)
 	}
-	if err := middleware.BindAndValidateRequest(c, inbound); err != nil {
+	if err := middleware.BindAndValidateRequest(c, request); err != nil {
 		writeInboundConfigFailure(c, true, wirecodec.InboundValidationFailed)
 		return false
 	}
@@ -346,12 +346,14 @@ func (a *InboundController) updateInbound(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), err)
 		return
 	}
-	inbound := &model.Inbound{
-		Id: id,
-	}
-	if !bindInboundConfig(c, inbound, svc.FromNodeSync) {
+	request := struct {
+		model.Inbound
+		ClearFallbacks bool `json:"clearFallbacks" form:"clearFallbacks"`
+	}{Inbound: model.Inbound{Id: id}}
+	if !bindInboundConfig(c, &request, svc.FromNodeSync) {
 		return
 	}
+	inbound := &request.Inbound
 	// Same NodeID=0 → nil normalisation as addInbound. UpdateInbound
 	// loads the existing row's NodeID from DB anyway (Phase 1 doesn't
 	// support migrating an inbound between nodes), but normalising here
@@ -359,7 +361,7 @@ func (a *InboundController) updateInbound(c *gin.Context) {
 	if inbound.NodeID != nil && *inbound.NodeID == 0 {
 		inbound.NodeID = nil
 	}
-	inbound, needRestart, err := svc.UpdateInbound(inbound)
+	inbound, needRestart, err := svc.UpdateInboundWithFallbackClear(inbound, request.ClearFallbacks)
 	if err != nil {
 		writeInboundConfigFailure(c, svc.FromNodeSync, err)
 		return
